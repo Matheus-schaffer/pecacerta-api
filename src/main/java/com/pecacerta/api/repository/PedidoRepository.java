@@ -1,15 +1,15 @@
 package com.pecacerta.api.repository;
 
-import com.pecacerta.api.modell.Pedido;
-import com.pecacerta.api.model.enums.StatusPedido;
-import org.springframework.data.domain.Page;
-import org.springframework.data.domain.Pageable;
-import org.springframework.data.jpa.repository.JpaRepository;
-import java.time.LocalDateTime;
+import java.util.List;
 
-//[cite: 12]
+import org.springframework.data.jpa.repository.JpaRepository;
+
+import com.pecacerta.api.model.enums.StatusPedido;
+import com.pecacerta.api.modell.Pedido;
+
 public interface PedidoRepository extends JpaRepository<Pedido, Long> {
-    Page<Pedido> findByClienteId(Long clienteId, Pageable pageable);
-    Page<Pedido> findByStatus(StatusPedido status, Pageable pageable);
-    Page<Pedido> findByDataPedidoBetween(LocalDateTime inicio, LocalDateTime fim, Pageable pageable);
+
+    List<Pedido> findByClienteId(Long clienteId);
+
+    List<Pedido> findByStatus(StatusPedido status);
 }

@@ -1,10 +1,11 @@
 package com.pecacerta.api.repository;
 
-import com.pecacerta.api.modell.Veiculo;
 import org.springframework.data.jpa.repository.JpaRepository;
-import java.util.Optional;
 
-//[cite: 12]
+import com.pecacerta.api.modell.Veiculo;
+
 public interface VeiculoRepository extends JpaRepository<Veiculo, Long> {
-    Optional<Veiculo> findByMarcaIgnoreCaseAndModeloIgnoreCase(String marca, String modelo);
+
+    boolean existsByMarcaIgnoreCaseAndModeloIgnoreCaseAndAnoInicialAndAnoFinal(
+            String marca, String modelo, Integer anoInicial, Integer anoFinal);
 }
