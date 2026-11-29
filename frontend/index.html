@@ -1,0 +1,304 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PeçaCerta - Catálogo de Peças</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Peça<span>Certa</span> | Gestão de Autopeças</h1>
+    <nav>
+      <a href="index.html" class="ativo">Produtos & Estoque</a>
+      <a href="pedidos.html">Pedidos & Vendas</a>
+      <a href="cadastros.html">Cadastros Base</a>
+      <a href="http://localhost:8080/swagger-ui/index.html" target="_blank">Swagger API</a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="mensagem" class="alerta"></div>
+
+    <section class="card">
+      <h2 id="titulo-form">Cadastrar Nova Peça</h2>
+      <form id="form-produto">
+        <input type="hidden" id="produto-id" />
+        <div class="grid-form">
+          <div class="campo">
+            <label for="codigo">Código da Peça *</label>
+            <input type="text" id="codigo" placeholder="Ex: BOS-0986BB01" required />
+          </div>
+          <div class="campo">
+            <label for="nome">Nome *</label>
+            <input type="text" id="nome" placeholder="Ex: Filtro de Óleo" required />
+          </div>
+          <div class="campo">
+            <label for="preco">Preço (R$) *</label>
+            <input type="number" id="preco" step="0.01" min="0.01" placeholder="49.90" required />
+          </div>
+          <div class="campo">
+            <label for="quantidadeEstoque">Estoque Atual *</label>
+            <input type="number" id="quantidadeEstoque" min="0" value="10" required />
+          </div>
+          <div class="campo">
+            <label for="estoqueMinimo">Estoque Mínimo *</label>
+            <input type="number" id="estoqueMinimo" min="0" value="3" required />
+          </div>
+          <div class="campo">
+            <label for="categoriaId">Categoria *</label>
+            <select id="categoriaId" required></select>
+          </div>
+          <div class="campo">
+            <label for="fornecedorId">Fornecedor *</label>
+            <select id="fornecedorId" required></select>
+          </div>
+          <div class="campo">
+            <label for="veiculosIds">Veículos Compatíveis (Ctrl + clique)</label>
+            <select id="veiculosIds" multiple size="3"></select>
+          </div>
+        </div>
+        <div class="campo" style="margin-top: 12px;">
+          <label for="descricao">Descrição Técnica</label>
+          <input type="text" id="descricao" placeholder="Aplicação e detalhes técnicos da peça" />
+        </div>
+        <div class="acoes-form">
+          <button type="submit" class="btn-primario" id="btn-salvar">Salvar Peça</button>
+          <button type="button" class="btn-secundario" id="btn-cancelar-edicao" style="display: none;">Cancelar Edição</button>
+        </div>
+      </form>
+    </section>
+
+    <section class="card">
+      <h2>Catálogo de Produtos Cadastrados</h2>
+      <div class="barra-busca">
+        <input type="text" id="campo-busca" placeholder="Buscar por nome ou código da peça..." />
+        <button type="button" class="btn-primario" onclick="buscarProdutos()">Buscar</button>
+        <button type="button" class="btn-secundario" onclick="carregarProdutos()">Listar Todos</button>
+      </div>
+
+      <div class="tabela-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>Código</th>
+              <th>Peça</th>
+              <th>Categoria / Fornecedor</th>
+              <th>Compatibilidade</th>
+              <th>Preço</th>
+              <th>Estoque</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tabela-produtos"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API = "http://localhost:8080/api";
+
+    function exibirMensagem(texto, tipo = "sucesso") {
+      const box = document.getElementById("mensagem");
+      box.textContent = texto;
+      box.className = `alerta ${tipo}`;
+      setTimeout(() => { box.className = "alerta"; }, 5000);
+    }
+
+    async function tratarErro(res) {
+      const data = await res.json().catch(() => ({}));
+      if (data.errosValidacao) {
+        const detalhes = Object.values(data.errosValidacao).join(" | ");
+        throw new Error(detalhes);
+      }
+      throw new Error(data.mensagem || `Erro HTTP ${res.status}`);
+    }
+
+    async function carregarCombos() {
+      const [cats, forns, veics] = await Promise.all([
+        fetch(`${API}/categorias`).then(r => r.json()),
+        fetch(`${API}/fornecedores`).then(r => r.json()),
+        fetch(`${API}/veiculos`).then(r => r.json())
+      ]);
+
+      document.getElementById("categoriaId").innerHTML = cats
+        .map(c => `<option value="${c.id}">${c.nome}</option>`).join("");
+
+      document.getElementById("fornecedorId").innerHTML = forns
+        .map(f => `<option value="${f.id}">${f.razaoSocial}</option>`).join("");
+
+      document.getElementById("veiculosIds").innerHTML = veics
+        .map(v => `<option value="${v.id}">${v.marca} ${v.modelo} (${v.anoInicial}-${v.anoFinal})</option>`).join("");
+    }
+
+    function renderizarProdutos(lista) {
+      const tbody = document.getElementById("tabela-produtos");
+      if (!lista.length) {
+        tbody.innerHTML = `<tr><td colspan="7">Nenhum produto encontrado.</td></tr>`;
+        return;
+      }
+      tbody.innerHTML = lista.map(p => {
+        const veiculosTxt = (p.veiculos && p.veiculos.length)
+          ? p.veiculos.map(v => `${v.marca} ${v.modelo}`).join(", ")
+          : "Universal";
+        const badgeEstoque = p.abaixoDoMinimo
+          ? `<span class="badge badge-alerta">${p.quantidadeEstoque} un (Baixo)</span>`
+          : `<span class="badge badge-ok">${p.quantidadeEstoque} un</span>`;
+
+        return `
+          <tr>
+            <td><strong>${p.codigo}</strong></td>
+            <td>${p.nome}<br><small style="color:#6b7280">${p.descricao || ""}</small></td>
+            <td>${p.categoriaNome}<br><small style="color:#6b7280">${p.fornecedorRazaoSocial}</small></td>
+            <td>${veiculosTxt}</td>
+            <td>R$ ${Number(p.preco).toFixed(2)}</td>
+            <td>${badgeEstoque}</td>
+            <td>
+              <div class="acoes-linha">
+                <button class="btn-secundario btn-pequeno" onclick="editarProduto(${p.id})">Editar</button>
+                <button class="btn-sucesso btn-pequeno" onclick="reporEstoque(${p.id})">+ Estoque</button>
+                <button class="btn-perigo btn-pequeno" onclick="excluirProduto(${p.id})">Excluir</button>
+              </div>
+            </td>
+          </tr>
+        `;
+      }).join("");
+    }
+
+    async function carregarProdutos() {
+      try {
+        document.getElementById("campo-busca").value = "";
+        const res = await fetch(`${API}/produtos`);
+        if (!res.ok) await tratarErro(res);
+        renderizarProdutos(await res.json());
+      } catch (e) {
+        exibirMensagem("Falha ao conectar com a API: " + e.message, "erro");
+      }
+    }
+
+    async function buscarProdutos() {
+      const termo = document.getElementById("campo-busca").value.trim();
+      if (!termo) return carregarProdutos();
+      try {
+        const res = await fetch(`${API}/produtos/buscar?termo=${encodeURIComponent(termo)}`);
+        if (!res.ok) await tratarErro(res);
+        renderizarProdutos(await res.json());
+      } catch (e) {
+        exibirMensagem(e.message, "erro");
+      }
+    }
+
+    document.getElementById("form-produto").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      const id = document.getElementById("produto-id").value;
+      const veiculosSelect = document.getElementById("veiculosIds");
+      const veiculosIds = Array.from(veiculosSelect.selectedOptions).map(opt => Number(opt.value));
+
+      const payload = {
+        codigo: document.getElementById("codigo").value.trim(),
+        nome: document.getElementById("nome").value.trim(),
+        descricao: document.getElementById("descricao").value.trim(),
+        preco: Number(document.getElementById("preco").value),
+        quantidadeEstoque: Number(document.getElementById("quantidadeEstoque").value),
+        estoqueMinimo: Number(document.getElementById("estoqueMinimo").value),
+        ativo: true,
+        categoriaId: Number(document.getElementById("categoriaId").value),
+        fornecedorId: Number(document.getElementById("fornecedorId").value),
+        veiculosIds
+      };
+
+      try {
+        const url = id ? `${API}/produtos/${id}` : `${API}/produtos`;
+        const method = id ? "PUT" : "POST";
+        const res = await fetch(url, {
+          method,
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) await tratarErro(res);
+
+        exibirMensagem(id ? "Peça atualizada com sucesso!" : "Peça cadastrada com sucesso!");
+        resetarFormulario();
+        carregarProdutos();
+      } catch (e) {
+        exibirMensagem(e.message, "erro");
+      }
+    });
+
+    async function editarProduto(id) {
+      try {
+        const res = await fetch(`${API}/produtos/${id}`);
+        if (!res.ok) await tratarErro(res);
+        const p = await res.json();
+
+        document.getElementById("produto-id").value = p.id;
+        document.getElementById("codigo").value = p.codigo;
+        document.getElementById("nome").value = p.nome;
+        document.getElementById("descricao").value = p.descricao || "";
+        document.getElementById("preco").value = p.preco;
+        document.getElementById("quantidadeEstoque").value = p.quantidadeEstoque;
+        document.getElementById("estoqueMinimo").value = p.estoqueMinimo;
+        document.getElementById("categoriaId").value = p.categoriaId;
+        document.getElementById("fornecedorId").value = p.fornecedorId;
+
+        const idsMarcados = (p.veiculos || []).map(v => String(v.id));
+        Array.from(document.getElementById("veiculosIds").options).forEach(opt => {
+          opt.selected = idsMarcados.includes(opt.value);
+        });
+
+        document.getElementById("titulo-form").textContent = `Editando Peça #${p.id}`;
+        document.getElementById("btn-salvar").textContent = "Atualizar Peça";
+        document.getElementById("btn-cancelar-edicao").style.display = "inline-block";
+        window.scrollTo({ top: 0, behavior: "smooth" });
+      } catch (e) {
+        exibirMensagem(e.message, "erro");
+      }
+    }
+
+    async function reporEstoque(id) {
+      const qtd = prompt("Quantidade de unidades para adicionar ao estoque:", "5");
+      if (!qtd) return;
+      try {
+        const res = await fetch(`${API}/produtos/${id}/estoque?quantidade=${Number(qtd)}`, { method: "PATCH" });
+        if (!res.ok) await tratarErro(res);
+        exibirMensagem("Estoque atualizado com sucesso!");
+        carregarProdutos();
+      } catch (e) {
+        exibirMensagem(e.message, "erro");
+      }
+    }
+
+    async function excluirProduto(id) {
+      if (!confirm("Deseja realmente excluir esta peça?")) return;
+      try {
+        const res = await fetch(`${API}/produtos/${id}`, { method: "DELETE" });
+        if (!res.ok) await tratarErro(res);
+        exibirMensagem("Peça excluída com sucesso!");
+        carregarProdutos();
+      } catch (e) {
+        exibirMensagem(e.message, "erro");
+      }
+    }
+
+    function resetarFormulario() {
+      document.getElementById("form-produto").reset();
+      document.getElementById("produto-id").value = "";
+      document.getElementById("titulo-form").textContent = "Cadastrar Nova Peça";
+      document.getElementById("btn-salvar").textContent = "Salvar Peça";
+      document.getElementById("btn-cancelar-edicao").style.display = "none";
+    }
+
+    document.getElementById("btn-cancelar-edicao").addEventListener("click", resetarFormulario);
+
+    (async () => {
+      try {
+        await carregarCombos();
+        await carregarProdutos();
+      } catch (e) {
+        exibirMensagem("Não foi possível conectar ao Back-End em http://localhost:8080.", "erro");
+      }
+    })();
+  </script>
+</body>
+</html>

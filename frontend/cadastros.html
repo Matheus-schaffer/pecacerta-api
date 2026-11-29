@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PeçaCerta - Cadastros Base</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Peça<span>Certa</span> | Gestão de Autopeças</h1>
+    <nav>
+      <a href="index.html">Produtos & Estoque</a>
+      <a href="pedidos.html">Pedidos & Vendas</a>
+      <a href="cadastros.html" class="ativo">Cadastros Base</a>
+      <a href="http://localhost:8080/swagger-ui/index.html" target="_blank">Swagger API</a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="mensagem" class="alerta"></div>
+
+    <section class="card">
+      <h2>Nova Categoria</h2>
+      <form id="form-categoria" class="grid-form">
+        <div class="campo">
+          <label>Nome *</label>
+          <input type="text" id="cat-nome" placeholder="Ex: Filtros" required />
+        </div>
+        <div class="campo">
+          <label>Descrição</label>
+          <input type="text" id="cat-desc" placeholder="Filtros de óleo, ar e combustível" />
+        </div>
+        <div class="campo" style="justify-content: flex-end;">
+          <button type="submit" class="btn-primario">Cadastrar Categoria</button>
+        </div>
+      </form>
+      <div class="tabela-wrapper" style="margin-top: 14px;">
+        <table>
+          <thead><tr><th>ID</th><th>Nome</th><th>Descrição</th></tr></thead>
+          <tbody id="lista-categorias"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Novo Fornecedor</h2>
+      <form id="form-fornecedor" class="grid-form">
+        <div class="campo">
+          <label>Razão Social *</label>
+          <input type="text" id="forn-razao" placeholder="Ex: Nakata Automotiva" required />
+        </div>
+        <div class="campo">
+          <label>CNPJ (14 dígitos sem pontuação) *</label>
+          <input type="text" id="forn-cnpj" maxlength="14" placeholder="12345678000199" required />
+        </div>
+        <div class="campo">
+          <label>E-mail</label>
+          <input type="email" id="forn-email" placeholder="contato@fornecedor.com.br" />
+        </div>
+        <div class="campo" style="justify-content: flex-end;">
+          <button type="submit" class="btn-primario">Cadastrar Fornecedor</button>
+        </div>
+      </form>
+      <div class="tabela-wrapper" style="margin-top: 14px;">
+        <table>
+          <thead><tr><th>ID</th><th>Razão Social</th><th>CNPJ</th><th>E-mail</th></tr></thead>
+          <tbody id="lista-fornecedores"></tbody>
+        </table>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Novo Veículo Compatível</h2>
+      <form id="form-veiculo" class="grid-form">
+        <div class="campo">
+          <label>Marca *</label>
+          <input type="text" id="veic-marca" placeholder="Ex: Fiat" required />
+        </div>
+        <div class="campo">
+          <label>Modelo *</label>
+          <input type="text" id="veic-modelo" placeholder="Ex: Uno Mille 1.0" required />
+        </div>
+        <div class="campo">
+          <label>Ano Inicial *</label>
+          <input type="number" id="veic-ini" value="2005" required />
+        </div>
+        <div class="campo">
+          <label>Ano Final *</label>
+          <input type="number" id="veic-fim" value="2013" required />
+        </div>
+        <div class="campo" style="justify-content: flex-end;">
+          <button type="submit" class="btn-primario">Cadastrar Veículo</button>
+        </div>
+      </form>
+      <div class="tabela-wrapper" style="margin-top: 14px;">
+        <table>
+          <thead><tr><th>ID</th><th>Marca</th><th>Modelo</th><th>Anos</th></tr></thead>
+          <tbody id="lista-veiculos"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API = "http://localhost:8080/api";
+
+    function exibirMensagem(texto, tipo = "sucesso") {
+      const box = document.getElementById("mensagem");
+      box.textContent = texto;
+      box.className = `alerta ${tipo}`;
+      setTimeout(() => { box.className = "alerta"; }, 5000);
+    }
+
+    async function enviarPost(url, payload, formId, msg) {
+      const res = await fetch(url, {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify(payload)
+      });
+      if (!res.ok) {
+        const data = await res.json().catch(() => ({}));
+        throw new Error(data.mensagem || "Erro ao cadastrar.");
+      }
+      document.getElementById(formId).reset();
+      exibirMensagem(msg);
+      carregarTudo();
+    }
+
+    document.getElementById("form-categoria").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await enviarPost(`${API}/categorias`, {
+          nome: document.getElementById("cat-nome").value.trim(),
+          descricao: document.getElementById("cat-desc").value.trim()
+        }, "form-categoria", "Categoria cadastrada!");
+      } catch (err) { exibirMensagem(err.message, "erro"); }
+    });
+
+    document.getElementById("form-fornecedor").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await enviarPost(`${API}/fornecedores`, {
+          razaoSocial: document.getElementById("forn-razao").value.trim(),
+          cnpj: document.getElementById("forn-cnpj").value.trim(),
+          email: document.getElementById("forn-email").value.trim()
+        }, "form-fornecedor", "Fornecedor cadastrado!");
+      } catch (err) { exibirMensagem(err.message, "erro"); }
+    });
+
+    document.getElementById("form-veiculo").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await enviarPost(`${API}/veiculos`, {
+          marca: document.getElementById("veic-marca").value.trim(),
+          modelo: document.getElementById("veic-modelo").value.trim(),
+          anoInicial: Number(document.getElementById("veic-ini").value),
+          anoFinal: Number(document.getElementById("veic-fim").value)
+        }, "form-veiculo", "Veículo cadastrado!");
+      } catch (err) { exibirMensagem(err.message, "erro"); }
+    });
+
+    async function carregarTudo() {
+      const [cats, forns, veics] = await Promise.all([
+        fetch(`${API}/categorias`).then(r => r.json()),
+        fetch(`${API}/fornecedores`).then(r => r.json()),
+        fetch(`${API}/veiculos`).then(r => r.json())
+      ]);
+
+      document.getElementById("lista-categorias").innerHTML = cats
+        .map(c => `<tr><td>${c.id}</td><td>${c.nome}</td><td>${c.descricao || ""}</td></tr>`).join("");
+
+      document.getElementById("lista-fornecedores").innerHTML = forns
+        .map(f => `<tr><td>${f.id}</td><td>${f.razaoSocial}</td><td>${f.cnpj}</td><td>${f.email || ""}</td></tr>`).join("");
+
+      document.getElementById("lista-veiculos").innerHTML = veics
+        .map(v => `<tr><td>${v.id}</td><td>${v.marca}</td><td>${v.modelo}</td><td>${v.anoInicial} - ${v.anoFinal}</td></tr>`).join("");
+    }
+
+    carregarTudo().catch(() => exibirMensagem("API offline em http://localhost:8080.", "erro"));
+  </script>
+</body>
+</html>

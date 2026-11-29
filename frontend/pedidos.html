@@ -1,0 +1,275 @@
+<!DOCTYPE html>
+<html lang="pt-BR">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>PeçaCerta - Pedidos e Vendas</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <header>
+    <h1>Peça<span>Certa</span> | Gestão de Autopeças</h1>
+    <nav>
+      <a href="index.html">Produtos & Estoque</a>
+      <a href="pedidos.html" class="ativo">Pedidos & Vendas</a>
+      <a href="cadastros.html">Cadastros Base</a>
+      <a href="http://localhost:8080/swagger-ui/index.html" target="_blank">Swagger API</a>
+    </nav>
+  </header>
+
+  <main>
+    <div id="mensagem" class="alerta"></div>
+
+    <section class="card">
+      <h2>Novo Pedido de Venda</h2>
+      <div class="grid-form">
+        <div class="campo">
+          <label for="clienteId">Cliente *</label>
+          <select id="clienteId"></select>
+        </div>
+        <div class="campo">
+          <label for="produtoSelect">Selecionar Peça *</label>
+          <select id="produtoSelect"></select>
+        </div>
+        <div class="campo">
+          <label for="qtdItem">Quantidade *</label>
+          <input type="number" id="qtdItem" min="1" value="1" />
+        </div>
+      </div>
+      <div class="acoes-form">
+        <button type="button" class="btn-secundario" onclick="adicionarItemCarrinho()">+ Adicionar Item ao Pedido</button>
+      </div>
+
+      <div class="tabela-wrapper" style="margin-top: 16px;">
+        <table>
+          <thead>
+            <tr>
+              <th>Peça</th>
+              <th>Preço Unitário</th>
+              <th>Quantidade</th>
+              <th>Subtotal</th>
+              <th>Remover</th>
+            </tr>
+          </thead>
+          <tbody id="tabela-carrinho">
+            <tr><td colspan="5">Nenhum item adicionado ao pedido.</td></tr>
+          </tbody>
+        </table>
+      </div>
+
+      <div style="margin-top: 16px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+        <strong style="font-size: 1.1rem;">Total Estimado: R$ <span id="total-carrinho">0.00</span></strong>
+        <button type="button" class="btn-sucesso" onclick="finalizarPedido()">Finalizar Pedido (Baixar Estoque)</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Histórico de Pedidos</h2>
+      <div class="tabela-wrapper">
+        <table>
+          <thead>
+            <tr>
+              <th>#ID</th>
+              <th>Data</th>
+              <th>Cliente</th>
+              <th>Itens</th>
+              <th>Total</th>
+              <th>Status</th>
+              <th>Ações</th>
+            </tr>
+          </thead>
+          <tbody id="tabela-pedidos"></tbody>
+        </table>
+      </div>
+    </section>
+  </main>
+
+  <script>
+    const API = "http://localhost:8080/api";
+    let produtosCache = [];
+    let carrinho = [];
+
+    function exibirMensagem(texto, tipo = "sucesso") {
+      const box = document.getElementById("mensagem");
+      box.textContent = texto;
+      box.className = `alerta ${tipo}`;
+      setTimeout(() => { box.className = "alerta"; }, 5000);
+    }
+
+    async function tratarErro(res) {
+      const data = await res.json().catch(() => ({}));
+      throw new Error(data.mensagem || `Erro HTTP ${res.status}`);
+    }
+
+    async function carregarDadosIniciais() {
+      const [clientes, produtos] = await Promise.all([
+        fetch(`${API}/clientes`).then(r => r.json()),
+        fetch(`${API}/produtos`).then(r => r.json())
+      ]);
+
+      produtosCache = produtos;
+
+      document.getElementById("clienteId").innerHTML = clientes
+        .map(c => `<option value="${c.id}">${c.nome} (CPF: ${c.cpf})</option>`).join("");
+
+      document.getElementById("produtoSelect").innerHTML = produtos
+        .map(p => `<option value="${p.id}">${p.codigo} - ${p.nome} | R$ ${Number(p.preco).toFixed(2)} (Estoque: ${p.quantidadeEstoque})</option>`)
+        .join("");
+    }
+
+    function adicionarItemCarrinho() {
+      const produtoId = Number(document.getElementById("produtoSelect").value);
+      const quantidade = Number(document.getElementById("qtdItem").value);
+      const produto = produtosCache.find(p => p.id === produtoId);
+
+      if (!produto || quantidade < 1) return;
+
+      const existente = carrinho.find(i => i.produtoId === produtoId);
+      if (existente) {
+        existente.quantidade += quantidade;
+      } else {
+        carrinho.push({
+          produtoId: produto.id,
+          nome: `${produto.codigo} - ${produto.nome}`,
+          preco: Number(produto.preco),
+          quantidade
+        });
+      }
+      renderizarCarrinho();
+    }
+
+    function removerItemCarrinho(index) {
+      carrinho.splice(index, 1);
+      renderizarCarrinho();
+    }
+
+    function renderizarCarrinho() {
+      const tbody = document.getElementById("tabela-carrinho");
+      if (!carrinho.length) {
+        tbody.innerHTML = `<tr><td colspan="5">Nenhum item adicionado ao pedido.</td></tr>`;
+        document.getElementById("total-carrinho").textContent = "0.00";
+        return;
+      }
+
+      let total = 0;
+      tbody.innerHTML = carrinho.map((item, idx) => {
+        const sub = item.preco * item.quantidade;
+        total += sub;
+        return `
+          <tr>
+            <td>${item.nome}</td>
+            <td>R$ ${item.preco.toFixed(2)}</td>
+            <td>${item.quantidade}</td>
+            <td>R$ ${sub.toFixed(2)}</td>
+            <td><button class="btn-perigo btn-pequeno" onclick="removerItemCarrinho(${idx})">X</button></td>
+          </tr>
+        `;
+      }).join("");
+
+      document.getElementById("total-carrinho").textContent = total.toFixed(2);
+    }
+
+    async function finalizarPedido() {
+      if (!carrinho.length) {
+        exibirMensagem("Adicione pelo menos uma peça ao pedido.", "erro");
+        return;
+      }
+
+      const payload = {
+        clienteId: Number(document.getElementById("clienteId").value),
+        itens: carrinho.map(i => ({ produtoId: i.produtoId, quantidade: i.quantidade }))
+      };
+
+      try {
+        const res = await fetch(`${API}/pedidos`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload)
+        });
+        if (!res.ok) await tratarErro(res);
+
+        carrinho = [];
+        renderizarCarrinho();
+        exibirMensagem("Pedido criado com sucesso e estoque atualizado!");
+        await carregarDadosIniciais();
+        await carregarPedidos();
+      } catch (e) {
+        exibirMensagem(e.message, "erro");
+      }
+    }
+
+    async function carregarPedidos() {
+      try {
+        const res = await fetch(`${API}/pedidos`);
+        if (!res.ok) await tratarErro(res);
+        const lista = await res.json();
+
+        const tbody = document.getElementById("tabela-pedidos");
+        if (!lista.length) {
+          tbody.innerHTML = `<tr><td colspan="7">Nenhum pedido registrado ainda.</td></tr>`;
+          return;
+        }
+
+        tbody.innerHTML = lista.map(ped => {
+          const itensResumo = ped.itens
+            .map(i => `${i.quantidade}x ${i.produtoNome}`)
+            .join("<br>");
+          const badgeClass = ped.status === "CANCELADO" ? "badge-alerta" : "badge-info";
+
+          return `
+            <tr>
+              <td><strong>#${ped.id}</strong></td>
+              <td>${new Date(ped.dataPedido).toLocaleString("pt-BR")}</td>
+              <td>${ped.clienteNome}</td>
+              <td>${itensResumo}</td>
+              <td><strong>R$ ${Number(ped.valorTotal).toFixed(2)}</strong></td>
+              <td><span class="badge ${badgeClass}">${ped.status}</span></td>
+              <td>
+                <div class="acoes-linha">
+                  <button class="btn-sucesso btn-pequeno" onclick="mudarStatus(${ped.id}, 'PAGO')">Marcar Pago</button>
+                  <button class="btn-perigo btn-pequeno" onclick="cancelarPedido(${ped.id})">Cancelar</button>
+                </div>
+              </td>
+            </tr>
+          `;
+        }).join("");
+      } catch (e) {
+        exibirMensagem(e.message, "erro");
+      }
+    }
+
+    async function mudarStatus(id, status) {
+      try {
+        const res = await fetch(`${API}/pedidos/${id}/status?status=${status}`, { method: "PATCH" });
+        if (!res.ok) await tratarErro(res);
+        exibirMensagem(`Status do pedido #${id} alterado para ${status}.`);
+        carregarPedidos();
+      } catch (e) {
+        exibirMensagem(e.message, "erro");
+      }
+    }
+
+    async function cancelarPedido(id) {
+      if (!confirm("Cancelar pedido e devolver as peças ao estoque?")) return;
+      try {
+        const res = await fetch(`${API}/pedidos/${id}/cancelar`, { method: "PATCH" });
+        if (!res.ok) await tratarErro(res);
+        exibirMensagem(`Pedido #${id} cancelado e estoque estornado!`);
+        await carregarDadosIniciais();
+        await carregarPedidos();
+      } catch (e) {
+        exibirMensagem(e.message, "erro");
+      }
+    }
+
+    (async () => {
+      try {
+        await carregarDadosIniciais();
+        await carregarPedidos();
+      } catch (e) {
+        exibirMensagem("Não foi possível conectar ao Back-End em http://localhost:8080.", "erro");
+      }
+    })();
+  </script>
+</body>
+</html>
